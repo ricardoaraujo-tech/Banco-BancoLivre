@@ -5,10 +5,8 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 from flask import Flask, redirect, render_template, request, url_for
-
 app = Flask(__name__)
 CAMINHO_ARQUIVO_DADOS = 'data/dados_bancos.json'
-
 def validar_cpf(cpf):
     cpf_limpo = ''.join(filter(str.isdigit, str(cpf)))
     
@@ -32,7 +30,22 @@ def validar_cpf(cpf):
         return False
         
     return True
+@dataclass
+class Agencia:
+    numero: str
+    nome: str
+    endereco: str
 
+    @classmethod
+    def de_dicionario(cls, dados_agencia: dict) -> 'Agencia':
+        return cls(
+            numero=dados_agencia.get('numero', ''),
+            nome=dados_agencia.get('nome', ''),
+            endereco=dados_agencia.get('endereco', '')
+        )
+
+    def para_dicionario(self) -> dict:
+        return asdict(self)
 @dataclass
 class Cliente:
     nome: str
@@ -51,24 +64,6 @@ class Cliente:
 
     def para_dicionario(self) -> dict:
         return asdict(self)
-
-@dataclass
-class Agencia:
-    numero: str
-    nome: str
-    endereco: str
-
-    @classmethod
-    def de_dicionario(cls, dados_agencia: dict) -> 'Agencia':
-        return cls(
-            numero=dados_agencia.get('numero', ''),
-            nome=dados_agencia.get('nome', ''),
-            endereco=dados_agencia.get('endereco', '')
-        )
-
-    def para_dicionario(self) -> dict:
-        return asdict(self)
-
 @dataclass
 class Conta(ABC):
     numero: str
@@ -80,27 +75,25 @@ class Conta(ABC):
     @abstractmethod
     def get_tipo(self) -> str:
         pass
-
     @classmethod
     def de_dicionario(cls, dados_conta: dict) -> 'Conta':
         tipo = dados_conta.get('tipo', '').lower()
         if tipo == 'corrente':
             return ContaCorrente(
-                numero = dados_conta.get('numero', ''),
-                cpf_titular = dados_conta.get('cpf_titular', ''),
-                num_agencia = dados_conta.get('num_agencia', ''),
-                senha = str(dados_conta.get('senha', '')),
-                saldo = float(dados_conta.get('saldo', 0.0))
+                numero=dados_conta.get('numero', ''),
+                cpf_titular=dados_conta.get('cpf_titular', ''),
+                num_agencia=dados_conta.get('num_agencia', ''),
+                senha=str(dados_conta.get('senha', '')),
+                saldo=float(dados_conta.get('saldo', 0.0))
             )
         else:
             return ContaPoupanca(
-                numero = dados_conta.get('numero', ''),
-                cpf_titular = dados_conta.get('cpf_titular', ''),
-                num_agencia = dados_conta.get('num_agencia', ''),
-                senha = str(dados_conta.get('senha', '')),
-                saldo = float(dados_conta.get('saldo', 0.0))
+                numero=dados_conta.get('numero', ''),
+                cpf_titular=dados_conta.get('cpf_titular', ''),
+                num_agencia=dados_conta.get('num_agencia', ''),
+                senha=str(dados_conta.get('senha', '')),
+                saldo=float(dados_conta.get('saldo', 0.0))
             )
-
     def para_dicionario(self) -> dict:
         dados = asdict(self)
         dados['tipo'] = self.get_tipo()
@@ -118,17 +111,14 @@ class Conta(ABC):
         if self.saldo < valor:
             raise ValueError("Saldo insuficiente para realizar o saque.")
         self.saldo -= valor
-
 @dataclass
 class ContaCorrente(Conta):
     def get_tipo(self) -> str:
         return 'corrente'
-
 @dataclass
 class ContaPoupanca(Conta):
     def get_tipo(self) -> str:
         return 'poupanca'
-
 @dataclass
 class DadosBancarios:
     clientes: List[Cliente] = field(default_factory=list)
@@ -142,7 +132,11 @@ class DadosBancarios:
             for dados_agencia in dados.get('agencias', [])
         ]
         if not agencias_carregadas:
-            agencias_carregadas = [Agencia(numero="001", nome="Agência Principal", endereco="Matriz Central")]
+            agencias_carregadas = [Agencia(
+                numero="001",
+                nome="Agência Principal",
+                endereco="Matriz Central"
+            )]
 
         return cls(
             clientes=[
@@ -162,7 +156,6 @@ class DadosBancarios:
             'agencias': [agencia.para_dicionario() for agencia in self.agencias],
             'contas': [conta.para_dicionario() for conta in self.contas]
         }
-
 @dataclass
 class Dashboard:
     num_clientes: int
@@ -171,7 +164,6 @@ class Dashboard:
     saldo_medio: float
     maior_conta: Optional[Conta]
     menor_conta: Optional[Conta]
-
 def carregar_dados() -> DadosBancarios:
     if os.path.exists(CAMINHO_ARQUIVO_DADOS):
         with open(CAMINHO_ARQUIVO_DADOS, 'r', encoding='utf-8') as arquivo_dados:
@@ -179,9 +171,12 @@ def carregar_dados() -> DadosBancarios:
             return DadosBancarios.de_dicionario(dados_json)
 
     return DadosBancarios(
-        agencias=[Agencia(numero="001", nome="Agência Principal", endereco="Matriz Central")]
+        agencias=[Agencia(
+            numero="001",
+            nome="Agência Principal",
+            endereco="Matriz Central"
+        )]
     )
-
 def salvar_dados(dados_bancarios: DadosBancarios) -> None:
     os.makedirs(os.path.dirname(CAMINHO_ARQUIVO_DADOS), exist_ok=True)
     with open(CAMINHO_ARQUIVO_DADOS, 'w', encoding='utf-8') as arquivo_dados:
@@ -191,33 +186,25 @@ def salvar_dados(dados_bancarios: DadosBancarios) -> None:
             indent=4,
             ensure_ascii=False
         )
-
 banco_em_memoria = carregar_dados()
-
 def salvar_ao_encerrar():
     if os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         print('Salvando dados antes de encerrar o servidor...')
         salvar_dados(banco_em_memoria)
-
 atexit.register(salvar_ao_encerrar)
-
 @app.route('/')
 def index():
     lista_clientes = banco_em_memoria.clientes
     lista_agencias = banco_em_memoria.agencias
     lista_contas = banco_em_memoria.contas
-
     termo_busca = request.args.get('busca', '').lower().strip()
-
     if termo_busca:
         lista_clientes = [
             cliente for cliente in lista_clientes
             if termo_busca in cliente.nome.lower()
             or termo_busca in cliente.cpf
         ]
-
         cpfs_buscados = [cliente.cpf for cliente in lista_clientes]
-
         contas_filtradas = [
             conta for conta in lista_contas
             if termo_busca in str(conta.numero)
@@ -226,12 +213,10 @@ def index():
         ]
     else:
         contas_filtradas = lista_contas
-
     contas_positivas = [
         conta for conta in contas_filtradas
         if conta.saldo > 0
     ]
-    
     quantidade_clientes = len(banco_em_memoria.clientes)
     quantidade_contas = len(banco_em_memoria.contas)
     saldo_total = sum(conta.saldo for conta in banco_em_memoria.contas)
@@ -240,7 +225,6 @@ def index():
         if quantidade_contas > 0
         else 0.0
     )
-
     if banco_em_memoria.contas:
         conta_com_maior_saldo = max(
             banco_em_memoria.contas,
@@ -252,8 +236,7 @@ def index():
         )
     else:
         conta_com_maior_saldo = None
-        conta_com_menor_saldo = None
-        
+        conta_com_menor_saldo = None        
     dashboard = Dashboard(
         num_clientes=quantidade_clientes,
         num_contas=quantidade_contas,
@@ -270,7 +253,6 @@ def index():
         dashboard=dashboard,
         termo_busca=termo_busca
     )
-
 @app.route('/cadastrar_cliente', methods=['GET', 'POST'])
 def cadastrar_cliente():
     if request.method == 'POST':
@@ -303,7 +285,6 @@ def cadastrar_cliente():
         banco_em_memoria.clientes.append(novo_cliente)
         return redirect(url_for('index'))
     return render_template('cadastrar_cliente.html')
-
 @app.route('/cadastrar_conta', methods=['GET', 'POST'])
 def cadastrar_conta():
     lista_clientes = banco_em_memoria.clientes
@@ -316,8 +297,7 @@ def cadastrar_conta():
         senha_conta = request.form.get('senha', '')
         tipo_conta = request.form.get('tipo', '')
         
-        cpf_titular = ''.join(filter(str.isdigit, cpf_digitado))
-        
+        cpf_titular = ''.join(filter(str.isdigit, cpf_digitado)) 
         if not any(
             cliente.cpf == cpf_titular
             for cliente in lista_clientes
@@ -329,32 +309,30 @@ def cadastrar_conta():
                     'antes de criar a conta.'
                 ),
                 agencias=lista_agencias
-            )
-            
+            )     
         if any(conta.numero == numero_conta for conta in lista_contas):
             return render_template(
                 'cadastrar_conta.html',
                 erro='O número desta conta já está em uso.',
                 agencias=lista_agencias
             )
-
         num_agencia_unica = lista_agencias[0].numero if lista_agencias else "001"
 
         if tipo_conta.lower() == 'corrente':
             nova_conta = ContaCorrente(
-                numero = numero_conta,
-                cpf_titular = cpf_titular,
-                num_agencia = num_agencia_unica,
-                senha = senha_conta,
-                saldo = 0.0
+                numero=numero_conta,
+                cpf_titular=cpf_titular,
+                num_agencia=num_agencia_unica,
+                senha=senha_conta,
+                saldo=0.0
             )
-        else: 
+        else:
             nova_conta = ContaPoupanca(
-                numero = numero_conta,
-                cpf_titular = cpf_titular,
-                num_agencia = num_agencia_unica,
-                senha = senha_conta,
-                saldo = 0.0
+                numero=numero_conta,
+                cpf_titular=cpf_titular,
+                num_agencia=num_agencia_unica,
+                senha=senha_conta,
+                saldo=0.0
             )
 
         banco_em_memoria.contas.append(nova_conta)
@@ -365,7 +343,6 @@ def cadastrar_conta():
         clientes=lista_clientes,
         agencias=lista_agencias
     )
-
 @app.route('/operacoes', methods=['GET', 'POST'])
 def operacoes():
     mensagem_sucesso = None
@@ -455,10 +432,8 @@ def operacoes():
         erro=mensagem_erro,
         sucesso=mensagem_sucesso
     )
-
 @app.route('/excluir_cliente/<cpf>', methods=['POST'])
 def excluir_cliente(cpf):
-
     banco_em_memoria.clientes = [
         cliente for cliente in banco_em_memoria.clientes
         if cliente.cpf != cpf
@@ -470,16 +445,13 @@ def excluir_cliente(cpf):
     ]
 
     return redirect(url_for('index'))
-
 @app.route('/encerrar_conta/<numero>', methods=['POST'])
 def encerrar_conta(numero):
-
     banco_em_memoria.contas = [
         conta for conta in banco_em_memoria.contas
         if conta.numero != numero
     ]
     return redirect(url_for('index'))
-
 @app.route('/editar_cliente/<cpf>', methods=['GET', 'POST'])
 def editar_cliente(cpf):
     lista_clientes = banco_em_memoria.clientes
@@ -499,7 +471,6 @@ def editar_cliente(cpf):
         cliente_atual.endereco = novo_endereco
         return redirect(url_for('index'))
     return render_template('editar_cliente.html', cliente=cliente_atual)
-
 if __name__ == '__main__':
     print('Iniciando o servidor Flask...')
     app.run(debug=True)
