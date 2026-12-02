@@ -29,42 +29,101 @@
 
             <form action="{{ url_for('operacoes') }}" method="POST">
                 <div class="form-group">
-                    <label for="numero_conta">A sua Conta:</label>
-                    <input type="text" id="numero_conta" name="numero_conta" placeholder="Digite o número da sua conta" required>
-                </div>
-
-                <div class="form-group">
-                    <label for="senha">Senha:</label>
-                    <input type="password" id="senha" name="senha" placeholder="Digite a sua senha" required>
+                    <label for="numero_conta">Número da Conta:</label>
+                    <input type="text" id="numero_conta" name="numero_conta" placeholder="Ex: 10020-3" required>
                 </div>
 
                 <hr style="border: 1px solid #e2e8f0; margin: 20px 0;">
 
                 <div class="form-group">
                     <label for="tipo_operacao">O que deseja fazer?</label>
-                    <select id="tipo_operacao" name="tipo_operacao" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-                        <option value="saldo">Consultar Saldo</option>
-                        <option value="depositar">Depositar Dinheiro</option>
-                        <option value="sacar">Sacar Dinheiro</option>
-                        <option value="transferir">Transferir para outra conta</option>
+                    <select id="tipo_operacao" name="tipo_operacao" required onchange="atualizarCamposOperacao()" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                        <optgroup label="Operações Gerais">
+                            <option value="saldo">Consultar Saldo</option>
+                            <option value="depositar">Depositar Dinheiro</option>
+                            <option value="sacar">Sacar Dinheiro</option>
+                            <option value="transferir">Transferir para outra conta</option>
+                        </optgroup>
+                        <optgroup label="Exclusivas de Conta Corrente">
+                            <option value="extrato">Emitir Extrato</option>
+                            <option value="cadastrar_pix">Cadastrar Chave Pix</option>
+                            <option value="cobrar_tarifa">Cobrar Tarifa Mensal</option>
+                        </optgroup>
+                        <optgroup label="Exclusivas de Conta Poupança">
+                            <option value="aplicar_rendimento">Aplicar Rendimento Mensal</option>
+                            <option value="projecao_rendimento">Consultar Projeção de Rendimento</option>
+                            <option value="resgate_total">Resgate Total</option>
+                        </optgroup>
                     </select>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="grupo-valor" style="display: none;">
                     <label for="valor">Valor (R$):</label>
-                    <input type="number" id="valor" name="valor" step="0.01" min="0" placeholder="0.00 (Obrigatório para saques, depósitos e transferências)">
+                    <input type="number" id="valor" name="valor" step="0.01" min="0" placeholder="0.00">
                 </div>
 
-                <div class="form-group">
-                    <label for="conta_destino">Conta de Destino (Apenas para Transferências):</label>
+                <div class="form-group" id="grupo-destino" style="display: none;">
+                    <label for="conta_destino">Conta de Destino:</label>
                     <input type="text" id="conta_destino" name="conta_destino" placeholder="Nº da conta que vai receber o dinheiro">
+                </div>
+
+                <div class="form-group" id="grupo-pix" style="display: none;">
+                    <label for="chave_pix">Nova Chave Pix:</label>
+                    <input type="text" id="chave_pix" name="chave_pix" placeholder="E-mail, CPF, telefone ou chave aleatória">
+                </div>
+
+                <div class="form-group" id="grupo-meses" style="display: none;">
+                    <label for="meses">Quantidade de Meses para Projeção:</label>
+                    <input type="number" id="meses" name="meses" min="1" value="12">
                 </div>
 
                 <button type="submit" class="btn-primary" style="background-color: #059669;">Confirmar Operação</button>
                 <a href="{{ url_for('index') }}" style="margin-left: 10px; text-decoration: none; color: #666;">Voltar ao Início</a>
             </form>
         </div>
+
+        {% if extrato is not none %}
+            <div class="card">
+                <h2>Extrato de Transações</h2>
+                {% if extrato %}
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Tipo</th>
+                                <th>Valor</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for transacao in extrato %}
+                                <tr>
+                                    <td>{{ transacao.data }}</td>
+                                    <td>{{ transacao.tipo }}</td>
+                                    <td>R$ {{ "%.2f"|format(transacao.valor) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p class="empty-msg">Nenhuma transação registada nesta conta.</p>
+                {% endif %}
+            </div>
+        {% endif %}
     </div>
+
+    <script>
+        function atualizarCamposOperacao() {
+            const operacao = document.getElementById('tipo_operacao').value;
+            const precisaValor = ['depositar', 'sacar', 'transferir'].includes(operacao);
+
+            document.getElementById('grupo-valor').style.display = precisaValor ? 'block' : 'none';
+            document.getElementById('grupo-destino').style.display = operacao === 'transferir' ? 'block' : 'none';
+            document.getElementById('grupo-pix').style.display = operacao === 'cadastrar_pix' ? 'block' : 'none';
+            document.getElementById('grupo-meses').style.display = operacao === 'projecao_rendimento' ? 'block' : 'none';
+        }
+
+        atualizarCamposOperacao();
+    </script>
 
 </body>
 </html>

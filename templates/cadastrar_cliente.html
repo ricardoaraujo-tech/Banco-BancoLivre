@@ -39,8 +39,18 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="endereco">Endereço:</label>
-                    <input type="text" id="endereco" name="endereco" placeholder="Morada do cliente" required>
+                    <label for="email">E-mail:</label>
+                    <input type="email" id="email" name="email" placeholder="Digite o e-mail" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="agencia">Agência:</label>
+                    <select id="agencia" name="agencia" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                        <option value="">-- Escolha uma agência --</option>
+                        {% for agencia in agencias %}
+                            <option value="{{ agencia.numero }}">{{ agencia.nome }} (Nº {{ agencia.numero }})</option>
+                        {% endfor %}
+                    </select>
                 </div>
 
                 <button type="submit" class="btn-primary">Salvar Cliente</button>

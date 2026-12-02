@@ -41,7 +41,6 @@
                 <input type="text" id="busca" name="busca" value="{{ termo_busca }}" placeholder="Digite Nome, CPF ou Nº da Conta..." style="flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
                 <button type="submit" class="btn-primary">Pesquisar</button>
                 
-                <!-- Botão Limpar -->
                 {% if termo_busca %}
                     <a href="{{ url_for('index') }}" class="btn-danger" style="text-decoration: none; padding: 9px 15px; border-radius: 4px;">Limpar</a>
                 {% endif %}
@@ -54,7 +53,7 @@
             {% if clientes %}
                 <table>
                     <thead>
-                        <tr><th>Nome</th><th>CPF</th><th>Telefone</th><th>Ações</th></tr>
+                        <tr><th>Nome</th><th>CPF</th><th>Telefone</th><th>E-mail</th><th>Ações</th></tr>
                     </thead>
                     <tbody>
                         {% for cliente in clientes %}
@@ -62,6 +61,7 @@
                                 <td>{{ cliente.nome }}</td>
                                 <td>{{ cliente.cpf }}</td>
                                 <td>{{ cliente.telefone }}</td>
+                                <td>{{ cliente.email }}</td>
                                 <td>
                                     <a href="{{ url_for('editar_cliente', cpf=cliente.cpf) }}" class="btn-primary" style="text-decoration: none; padding: 5px 10px; font-size: 0.85rem; background-color: #eab308; color: black; margin-right: 5px;">Editar</a>
                                     <form action="{{ url_for('excluir_cliente', cpf=cliente.cpf) }}" method="POST" style="display:inline;">
@@ -83,12 +83,13 @@
             {% if contas_positivas %}
                 <table>
                     <thead>
-                        <tr><th>Conta</th><th>Agência</th><th>CPF Titular</th><th>Saldo</th><th>Ações</th></tr>
+                        <tr><th>Conta</th><th>Tipo</th><th>Agência</th><th>CPF Titular</th><th>Saldo</th><th>Ações</th></tr>
                     </thead>
                     <tbody>
                         {% for conta in contas_positivas %}
                             <tr>
                                 <td>{{ conta.numero }}</td>
+                                <td>{{ 'Corrente' if conta.get_tipo() == 'ContaCorrente' else 'Poupança' }}</td>
                                 <td>{{ conta.num_agencia }}</td>
                                 <td>{{ conta.cpf_titular }}</td>
                                 <td>R$ {{ "%.2f"|format(conta.saldo) }}</td>
