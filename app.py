@@ -921,7 +921,26 @@ def operacoes():
         sucesso=mensagem_sucesso,
         extrato=extrato_conta
     )
+# Fornece os dados analíticos para gráficos.
+@app.route('/api/analise')
+def api_analise_dados():
+    numero_conta = request.args.get('conta', '').strip()
+    conta = banco_em_memoria.buscar_conta(numero_conta) if numero_conta else None
+    contas_analisadas = [conta] if conta else banco_em_memoria.contas
+    transacoes = filtrar_transacoes(contas_analisadas)
 
+    historico = montar_historico_saldo(conta) if conta else []
+    valores = [item['saldo'] for item in historico]
+
+    return {
+        'transacoes_por_tipo': resumir_transacoes_por_tipo(transacoes),
+        'saldos_por_conta': {
+            item.numero: round(item.saldo, 2)
+            for item in contas_analisadas
+        },
+        'historico_saldo': historico,
+        'tendencia': calcular_regressao_linear(valores)
+    }
 
 # Exclui o cliente e  suas contas(automaticamente) das agências.
 @app.route('/excluir_cliente/<cpf>', methods=['POST'])
