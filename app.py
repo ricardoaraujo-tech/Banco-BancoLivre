@@ -345,7 +345,6 @@ class ContaPoupanca(Conta):
             'transacoes': [t.para_dicionario() for t in self.transacoes]
         }
 
-# Converte a data registrada na transação para permitir filtros por período.
 def converter_data_transacao(data_transacao: str) -> date:
     try:
         return datetime.fromisoformat(data_transacao).date()
@@ -356,7 +355,7 @@ def converter_data_transacao(data_transacao: str) -> date:
             return date.min
 
 
-# Filtra as transações por tipo e pelo período informado.
+#Filtra as transações por tipo e por data.
 def filtrar_transacoes(
     contas: List['Conta'],
     data_inicio: Optional[date] = None,
@@ -384,7 +383,7 @@ def filtrar_transacoes(
     )
 
 
-# Agrupa os valores das transações por tipo para alimentar os gráficos.
+#Agrupa os valores das transações por tipo para os graficos.
 def resumir_transacoes_por_tipo(transacoes: List[Transacao]) -> dict:
     resumo = defaultdict(float)
 
@@ -397,7 +396,7 @@ def resumir_transacoes_por_tipo(transacoes: List[Transacao]) -> dict:
     }
 
 
-# Monta o histórico de saldo de uma conta a partir das suas transações.
+#Monta o histórico de saldo de uma conta a partir das suas transações.
 def montar_historico_saldo(conta: 'Conta') -> List[dict]:
     saldo_historico = 0.0
     historico = []
@@ -418,7 +417,7 @@ def montar_historico_saldo(conta: 'Conta') -> List[dict]:
             'saldo': round(saldo_historico, 2)
         })
 
-    # Quando ainda não existem transações, o saldo atual também pode ser exibido.
+    #Quando ainda não existem transações, o saldo atual também pode ser exibido.
     if not historico and conta.saldo != 0:
         historico.append({
             'data': date.today().isoformat(),
@@ -921,7 +920,80 @@ def operacoes():
         sucesso=mensagem_sucesso,
         extrato=extrato_conta
     )
-# Fornece os dados analíticos para gráficos.
+
+# Exibe os dados preparados para os gráficos e para a análise de tendência.
+@app.route('/analise')
+def analise_dados():
+    numero_conta = request.args.get('conta', '').strip()
+    inicio_informado = request.args.get('inicio', '').strip()
+    fim_informado = request.args.get('fim', '').strip()
+
+    try:
+        data_inicio = date.fromisoformat(inicio_informado) if inicio_informado else None
+        data_fim = date.fromisoformat(fim_informado) if fim_informado else None
+    except ValueError:
+        return render_template(
+            'analise.html',
+            erro='Informe datas válidas no formato AAAA-MM-DD.',
+            contas=banco_em_memoria.contas,
+            dados_graficos={},
+            tendencia=None,
+            conta_selecionada=None,
+            inicio=inicio_informado,
+            fim=fim_informado
+        )
+
+    conta_selecionada = banco_em_memoria.buscar_conta(numero_conta) if numero_conta else None
+    contas_analisadas = [conta_selecionada] if conta_selecionada else banco_em_memoria.contas
+    transacoes = filtrar_transacoes(contas_analisadas, data_inicio, data_fim)
+    dados_por_tipo = resumir_transacoes_por_tipo(transacoes)
+
+    saldos_por_conta = {
+        conta.numero: round(conta.saldo, 2)
+        for conta in contas_analisadas
+    }
+
+    historico = []
+    tendencia = None
+    if conta_selecionada:
+        historico = [
+            item for item in montar_historico_saldo(conta_selecionada)
+            if not data_inicio
+            or converter_data_transacao(item['data']) >= data_inicio
+        ]
+        historico = [
+            item for item in historico
+            if not data_fim
+            or converter_data_transacao(item['data']) <= data_fim
+        ]
+        tendencia = calcular_regressao_linear(
+            [item['saldo'] for item in historico]
+        )
+
+    dados_graficos = {
+        'tipos': list(dados_por_tipo.keys()),
+        'valores_por_tipo': list(dados_por_tipo.values()),
+        'contas': list(saldos_por_conta.keys()),
+        'saldos': list(saldos_por_conta.values()),
+        'historico_datas': [item['data'] for item in historico],
+        'historico_saldos': [item['saldo'] for item in historico],
+        'linha_tendencia': (
+            tendencia['linha_tendencia'] if tendencia else []
+        )
+    }
+
+    return render_template(
+        'analise.html',
+        contas=banco_em_memoria.contas,
+        dados_graficos=dados_graficos,
+        tendencia=tendencia,
+        conta_selecionada=conta_selecionada,
+        inicio=inicio_informado,
+        fim=fim_informado,
+        erro=None
+    )
+
+# Fornece os dados analíticos em JSON para gráficos ou outras interfaces.
 @app.route('/api/analise')
 def api_analise_dados():
     numero_conta = request.args.get('conta', '').strip()
@@ -942,7 +1014,8 @@ def api_analise_dados():
         'tendencia': calcular_regressao_linear(valores)
     }
 
-# Exclui o cliente e  suas contas(automaticamente) das agências.
+
+# Exclui o cliente (e automaticamente suas contas) das agências.
 @app.route('/excluir_cliente/<cpf>', methods=['POST'])
 def excluir_cliente(cpf):
     cpf_limpo = limpar_cpf(cpf)
@@ -954,7 +1027,7 @@ def excluir_cliente(cpf):
     return redirect(url_for('index'))
 
 
-# Encerra uma conta pelo número informado na URL.
+# Encerra uma conta pelo numero informado na URL.
 @app.route('/encerrar_conta/<numero>', methods=['POST'])
 def encerrar_conta(numero):
     for cliente in banco_em_memoria.clientes:
@@ -963,7 +1036,7 @@ def encerrar_conta(numero):
     return redirect(url_for('index'))
 
 
-# Permite alterar os dados cadastrais de um cliente existente.
+# Permite alterar os dados cadastrais de um cliente que ja existe.
 @app.route('/editar_cliente/<cpf>', methods=['GET', 'POST'])
 def editar_cliente(cpf):
     cliente_atual = banco_em_memoria.buscar_cliente(cpf)
@@ -978,7 +1051,6 @@ def editar_cliente(cpf):
         return redirect(url_for('index'))
 
     return render_template('editar_cliente.html', cliente=cliente_atual)
-
 
 if __name__ == '__main__':
     print('Iniciando o servidor Flask...')
