@@ -433,26 +433,43 @@ def calcular_regressao_linear(valores: List[float]) -> Optional[dict]:
         return None
 
     quantidade = len(valores)
-    media_x = (quantidade - 1) / 2
-    media_y = sum(valores) / quantidade
+
+    media_posicao_movimentacao = (quantidade - 1) / 2
+    media_valor_saldo = sum(valores) / quantidade
 
     numerador = sum(
-        (indice - media_x) * (valor - media_y)
-        for indice, valor in enumerate(valores)
+        (
+            posicao_movimentacao - media_posicao_movimentacao
+        ) * (
+            valor_saldo - media_valor_saldo
+        )
+        for posicao_movimentacao, valor_saldo
+        in enumerate(valores)
     )
+
     denominador = sum(
-        (indice - media_x) ** 2
-        for indice in range(quantidade)
+        (
+            posicao_movimentacao - media_posicao_movimentacao
+        ) ** 2
+        for posicao_movimentacao in range(quantidade)
     )
 
     if denominador == 0:
         return None
 
     inclinacao = numerador / denominador
-    intercepto = media_y - inclinacao * media_x
+    intercepto = media_valor_saldo - (
+        inclinacao * media_posicao_movimentacao
+    )
+
     linha_tendencia = [
-        round(intercepto + inclinacao * indice, 2)
-        for indice in range(quantidade)
+        round(
+            intercepto + (
+                inclinacao * posicao_movimentacao
+            ),
+            2
+        )
+        for posicao_movimentacao in range(quantidade)
     ]
 
     if inclinacao > 0:
@@ -468,8 +485,7 @@ def calcular_regressao_linear(valores: List[float]) -> Optional[dict]:
         'linha_tendencia': linha_tendencia,
         'descricao': descricao
     }
-
-
+    
 # Reúne as agências (e, por hierarquia, clientes e contas) carregadas do JSON.
 @dataclass
 class DadosBancarios:
