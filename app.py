@@ -3,7 +3,8 @@ import os
 import atexit
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import date 
+from datetime import date, datetime
+from collections import defaultdict
 from typing import List, Optional
 from flask import Flask, redirect, render_template, request, url_for
 app = Flask(__name__)
@@ -344,6 +345,132 @@ class ContaPoupanca(Conta):
             'transacoes': [t.para_dicionario() for t in self.transacoes]
         }
 
+# Converte a data registrada na transação para permitir filtros por período.
+def converter_data_transacao(data_transacao: str) -> date:
+    try:
+        return datetime.fromisoformat(data_transacao).date()
+    except (TypeError, ValueError):
+        try:
+            return date.fromisoformat(str(data_transacao)[:10])
+        except (TypeError, ValueError):
+            return date.min
+
+
+# Filtra as transações por tipo e pelo período informado.
+def filtrar_transacoes(
+    contas: List['Conta'],
+    data_inicio: Optional[date] = None,
+    data_fim: Optional[date] = None,
+    tipo: Optional[str] = None
+) -> List[Transacao]:
+    transacoes_filtradas = []
+
+    for conta in contas:
+        for transacao in conta.transacoes:
+            data_transacao = converter_data_transacao(transacao.data)
+
+            if data_inicio and data_transacao < data_inicio:
+                continue
+            if data_fim and data_transacao > data_fim:
+                continue
+            if tipo and transacao.tipo != tipo:
+                continue
+
+            transacoes_filtradas.append(transacao)
+
+    return sorted(
+        transacoes_filtradas,
+        key=lambda transacao: converter_data_transacao(transacao.data)
+    )
+
+
+# Agrupa os valores das transações por tipo para alimentar os gráficos.
+def resumir_transacoes_por_tipo(transacoes: List[Transacao]) -> dict:
+    resumo = defaultdict(float)
+
+    for transacao in transacoes:
+        resumo[transacao.tipo] += transacao.valor
+
+    return {
+        tipo: round(valor, 2)
+        for tipo, valor in resumo.items()
+    }
+
+
+# Monta o histórico de saldo de uma conta a partir das suas transações.
+def montar_historico_saldo(conta: 'Conta') -> List[dict]:
+    saldo_historico = 0.0
+    historico = []
+
+    transacoes_ordenadas = sorted(
+        conta.transacoes,
+        key=lambda transacao: converter_data_transacao(transacao.data)
+    )
+
+    for transacao in transacoes_ordenadas:
+        if transacao.tipo in ('DEPOSITO', 'RENDIMENTO'):
+            saldo_historico += transacao.valor
+        elif transacao.tipo in ('SAQUE', 'TARIFA_MENSAL'):
+            saldo_historico -= transacao.valor
+
+        historico.append({
+            'data': transacao.data,
+            'saldo': round(saldo_historico, 2)
+        })
+
+    # Quando ainda não existem transações, o saldo atual também pode ser exibido.
+    if not historico and conta.saldo != 0:
+        historico.append({
+            'data': date.today().isoformat(),
+            'saldo': round(conta.saldo, 2)
+        })
+
+    return historico
+
+
+# Calcula uma regressão linear simples sobre a evolução dos saldos.
+def calcular_regressao_linear(valores: List[float]) -> Optional[dict]:
+    if len(valores) < 2:
+        return None
+
+    quantidade = len(valores)
+    media_x = (quantidade - 1) / 2
+    media_y = sum(valores) / quantidade
+
+    numerador = sum(
+        (indice - media_x) * (valor - media_y)
+        for indice, valor in enumerate(valores)
+    )
+    denominador = sum(
+        (indice - media_x) ** 2
+        for indice in range(quantidade)
+    )
+
+    if denominador == 0:
+        return None
+
+    inclinacao = numerador / denominador
+    intercepto = media_y - inclinacao * media_x
+    linha_tendencia = [
+        round(intercepto + inclinacao * indice, 2)
+        for indice in range(quantidade)
+    ]
+
+    if inclinacao > 0:
+        descricao = 'Tendência de crescimento do saldo.'
+    elif inclinacao < 0:
+        descricao = 'Tendência de redução do saldo.'
+    else:
+        descricao = 'Tendência de estabilidade do saldo.'
+
+    return {
+        'inclinacao': round(inclinacao, 4),
+        'intercepto': round(intercepto, 2),
+        'linha_tendencia': linha_tendencia,
+        'descricao': descricao
+    }
+
+
 # Reúne as agências (e, por hierarquia, clientes e contas) carregadas do JSON.
 @dataclass
 class DadosBancarios:
@@ -436,6 +563,19 @@ def salvar_dados(dados_bancarios: DadosBancarios) -> None:
 
 
 banco_em_memoria = carregar_dados()
+
+# Salva o estado atual após as requisições que alterarem os dados do banco.
+def persistir_dados() -> None:
+    salvar_dados(banco_em_memoria)
+
+
+# Garante que alterações feitas pela aplicação sejam persistidas automaticamente.
+@app.after_request
+def salvar_dados_automaticamente(resposta):
+    persistir_dados()
+    return resposta
+
+
 
 
 def salvar_ao_encerrar():
@@ -783,7 +923,7 @@ def operacoes():
     )
 
 
-# Exclui o cliente (e automaticamente suas contas) das agências.
+# Exclui o cliente e  suas contas(automaticamente) das agências.
 @app.route('/excluir_cliente/<cpf>', methods=['POST'])
 def excluir_cliente(cpf):
     cpf_limpo = limpar_cpf(cpf)
