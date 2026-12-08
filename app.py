@@ -428,48 +428,48 @@ def montar_historico_saldo(conta: 'Conta') -> List[dict]:
 
 
 # Calcula uma regressão linear simples sobre a evolução dos saldos.
-def calcular_regressao_linear(valores: List[float]) -> Optional[dict]:
-    if len(valores) < 2:
+def calcular_regressao_linear(saldos: List[float]) -> Optional[dict]:
+    if len(saldos) < 2:
         return None
 
-    quantidade = len(valores)
+    total_de_saldos = len(saldos)
 
-    media_posicao_movimentacao = (quantidade - 1) / 2
-    media_valor_saldo = sum(valores) / quantidade
+    media_dos_periodos = (total_de_saldos - 1) / 2
+    media_dos_saldos = sum(saldos) / total_de_saldos
 
     numerador = sum(
         (
-            posicao_movimentacao - media_posicao_movimentacao
+            periodo - media_dos_periodos
         ) * (
-            valor_saldo - media_valor_saldo
+            saldo - media_dos_saldos
         )
-        for posicao_movimentacao, valor_saldo
-        in enumerate(valores)
+        for periodo, saldo
+        in enumerate(saldos)
     )
 
     denominador = sum(
         (
-            posicao_movimentacao - media_posicao_movimentacao
+            periodo - media_dos_periodos
         ) ** 2
-        for posicao_movimentacao in range(quantidade)
+        for periodo in range(total_de_saldos)
     )
 
     if denominador == 0:
         return None
 
     inclinacao = numerador / denominador
-    intercepto = media_valor_saldo - (
-        inclinacao * media_posicao_movimentacao
+    saldo_inicial = media_dos_saldos - (
+        inclinacao * media_dos_periodos
     )
 
-    linha_tendencia = [
+    linha_de_tendencia = [
         round(
-            intercepto + (
-                inclinacao * posicao_movimentacao
+            saldo_inicial + (
+                inclinacao * periodo
             ),
             2
         )
-        for posicao_movimentacao in range(quantidade)
+        for periodo in range(total_de_saldos)
     ]
 
     if inclinacao > 0:
@@ -481,11 +481,10 @@ def calcular_regressao_linear(valores: List[float]) -> Optional[dict]:
 
     return {
         'inclinacao': round(inclinacao, 4),
-        'intercepto': round(intercepto, 2),
-        'linha_tendencia': linha_tendencia,
+        'intercepto': round(saldo_inicial, 2),
+        'linha_tendencia': linha_de_tendencia,
         'descricao': descricao
     }
-    
 # Reúne as agências (e, por hierarquia, clientes e contas) carregadas do JSON.
 @dataclass
 class DadosBancarios:
