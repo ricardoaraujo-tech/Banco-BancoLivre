@@ -9,6 +9,8 @@ from typing import List, Optional
 from flask import Flask, redirect, render_template, request, url_for
 app = Flask(__name__)
 CAMINHO_ARQUIVO_DADOS = 'data/dados_bancarios.json'
+ARQUIVO_CONTAS_APAGADAS = 'data/contas_apagadas.json'
+historico_contas_apagadas = []
 
 def limpar_cpf(cpf: str) -> str:
     return ''.join(filter(str.isdigit, str(cpf)))
@@ -597,7 +599,21 @@ def salvar_ao_encerrar():
         print('Salvando dados antes de encerrar o servidor...')
         salvar_dados(banco_em_memoria)
 
-
+def gravar_conta_apagada(conta):
+    os.makedirs(os.path.dirname(ARQUIVO_CONTAS_APAGADAS), exist_ok=True)
+    registro = {
+        'encerrada_em': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'conta': conta.numero,
+        'tipo': conta.get_tipo(),
+        'agencia': conta.num_agencia,
+        'cpf': conta.cpf_titular,
+        'saldo': conta.saldo,
+        'transacoes': [t.para_dicionario() for t in conta.transacoes]
+    }
+    historico_contas_apagadas.append(registro)
+    with open(ARQUIVO_CONTAS_APAGADAS, 'w', encoding='utf-8') as arq:
+        json.dump(historico_contas_apagadas, arq, indent=2, ensure_ascii=False)
+    
 atexit.register(salvar_ao_encerrar)
 
 
@@ -1066,7 +1082,15 @@ def editar_cliente(cpf):
         return redirect(url_for('index'))
 
     return render_template('editar_cliente.html', cliente=cliente_atual)
-
+@app.route('/encerrar_conta/<numero>', methods=['POST'])
+def encerrar_conta(numero):
+    conta_alvo = banco_em_memoria.buscar_conta(numero)
+    if conta_alvo:
+        gravar_conta_apagada(conta_alvo)
+        for cli in banco_em_memoria.clientes:
+            cli.remover_conta(numero)
+    return redirect(url_for('index'))
+    
 if __name__ == '__main__':
     print('Iniciando o servidor Flask...')
     app.run(debug=True)
