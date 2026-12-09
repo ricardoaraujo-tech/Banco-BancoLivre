@@ -938,150 +938,52 @@ def operacoes():
 
             elif tipo_operacao == 'resgate_total':
                 if isinstance(conta_origem, ContaPoupanca):
-                    resgatado = conta_origem.resgate_total()
+                    valor_resgatado = conta_origem.resgate_total()
                     mensagem_sucesso = (
-                        f'Resgate total de R$ {resgatado:.2f} concluído! Saldo atual: R$ 0.00'
+                        f'Resgate total de R$ {valor_resgatado:.2f} realizado! '
+                        f'Saldo atual: R$ {conta_origem.get_saldo():.2f}'
                     )
                 else:
                     mensagem_erro = 'Resgate total é exclusivo para Conta Poupança.'
+            else:
+                mensagem_erro = 'Operação inválida.'
 
     return render_template(
         'operacoes.html',
-        erro=mensagem_erro,
-        sucesso=mensagem_sucesso,
-        extrato=extrato_conta
+        mensagem_sucesso=mensagem_sucesso,
+        mensagem_erro=mensagem_erro,
+        extrato_conta=extrato_conta
     )
 
-# Exibe os dados preparados para os gráficos e para a análise de tendência.
-@app.route('/analise')
-def analise_dados():
-    numero_conta = request.args.get('conta', '').strip()
-    inicio_informado = request.args.get('inicio', '').strip()
-    fim_informado = request.args.get('fim', '').strip()
 
-    try:
-        data_inicio = date.fromisoformat(inicio_informado) if inicio_informado else None
-        data_fim = date.fromisoformat(fim_informado) if fim_informado else None
-    except ValueError:
-        return render_template(
-            'analise.html',
-            erro='Informe datas válidas no formato AAAA-MM-DD.',
-            contas=banco_em_memoria.contas,
-            dados_graficos={},
-            tendencia=None,
-            conta_selecionada=None,
-            inicio=inicio_informado,
-            fim=fim_informado
-        )
-
-    conta_selecionada = banco_em_memoria.buscar_conta(numero_conta) if numero_conta else None
-    contas_analisadas = [conta_selecionada] if conta_selecionada else banco_em_memoria.contas
-    transacoes = filtrar_transacoes(contas_analisadas, data_inicio, data_fim)
-    dados_por_tipo = resumir_transacoes_por_tipo(transacoes)
-
-    saldos_por_conta = {
-        conta.numero: round(conta.saldo, 2)
-        for conta in contas_analisadas
-    }
-
-    historico = []
-    tendencia = None
-    if conta_selecionada:
-        historico = [
-            item for item in montar_historico_saldo(conta_selecionada)
-            if not data_inicio
-            or converter_data_transacao(item['data']) >= data_inicio
-        ]
-        historico = [
-            item for item in historico
-            if not data_fim
-            or converter_data_transacao(item['data']) <= data_fim
-        ]
-        tendencia = calcular_regressao_linear(
-            [item['saldo'] for item in historico]
-        )
-
-    dados_graficos = {
-        'tipos': list(dados_por_tipo.keys()),
-        'valores_por_tipo': list(dados_por_tipo.values()),
-        'contas': list(saldos_por_conta.keys()),
-        'saldos': list(saldos_por_conta.values()),
-        'historico_datas': [item['data'] for item in historico],
-        'historico_saldos': [item['saldo'] for item in historico],
-        'linha_tendencia': (
-            tendencia['linha_tendencia'] if tendencia else []
-        )
-    }
-
-    return render_template(
-        'analise.html',
-        contas=banco_em_memoria.contas,
-        dados_graficos=dados_graficos,
-        tendencia=tendencia,
-        conta_selecionada=conta_selecionada,
-        inicio=inicio_informado,
-        fim=fim_informado,
-        erro=None
-    )
-
-# Fornece os dados analíticos em JSON para gráficos ou outras interfaces.
-@app.route('/api/analise')
-def api_analise_dados():
-    numero_conta = request.args.get('conta', '').strip()
-    conta = banco_em_memoria.buscar_conta(numero_conta) if numero_conta else None
-    contas_analisadas = [conta] if conta else banco_em_memoria.contas
-    transacoes = filtrar_transacoes(contas_analisadas)
-
-    historico = montar_historico_saldo(conta) if conta else []
-    valores = [item['saldo'] for item in historico]
-
-    return {
-        'transacoes_por_tipo': resumir_transacoes_por_tipo(transacoes),
-        'saldos_por_conta': {
-            item.numero: round(item.saldo, 2)
-            for item in contas_analisadas
-        },
-        'historico_saldo': historico,
-        'tendencia': calcular_regressao_linear(valores)
-    }
-
-
-# Exclui o cliente (e automaticamente suas contas) das agências.
-@app.route('/excluir_cliente/<cpf>', methods=['POST'])
-def excluir_cliente(cpf):
-    cpf_limpo = limpar_cpf(cpf)
-    for agencia in banco_em_memoria.agencias:
-        agencia.clientes = [
-            cliente for cliente in agencia.clientes
-            if limpar_cpf(cliente.cpf) != cpf_limpo
-        ]
-    return redirect(url_for('index'))
-
-
-# Encerra uma conta pelo numero informado na URL.
-@app.route('/encerrar_conta/<numero>', methods=['POST'])
-def encerrar_conta(numero):
-    for cliente in banco_em_memoria.clientes:
-        if cliente.remover_conta(numero):
-            break
-    return redirect(url_for('index'))
-
-
-# Permite alterar os dados cadastrais de um cliente que ja existe.
 @app.route('/editar_cliente/<cpf>', methods=['GET', 'POST'])
 def editar_cliente(cpf):
-    cliente_atual = banco_em_memoria.buscar_cliente(cpf)
-    if not cliente_atual:
+    cliente = banco_em_memoria.buscar_cliente(cpf)
+    if not cliente:
         return redirect(url_for('index'))
 
     if request.method == 'POST':
-        novo_nome = request.form.get('nome', '')
-        novo_telefone = request.form.get('telefone', '')
-        novo_email = request.form.get('email') or request.form.get('endereco', '')
-        cliente_atual.atualizar_cadastro(novo_nome, novo_telefone, novo_email)
+        nome = request.form.get('nome', cliente.nome)
+        telefone = request.form.get('telefone', cliente.telefone)
+        email = request.form.get('email', cliente.email)
+        cliente.atualizar_cadastro(nome, telefone, email)
         return redirect(url_for('index'))
 
-    return render_template('editar_cliente.html', cliente=cliente_atual)
+    return render_template('editar_cliente.html', cliente=cliente)
+
+
+@app.route('/excluir_cliente/<cpf>', methods=['POST'])
+def excluir_cliente(cpf):
+    cliente = banco_em_memoria.buscar_cliente(cpf)
+    if cliente:
+        for conta in list(cliente.get_contas()):
+            gravar_conta_apagada(conta)
+        agencia = banco_em_memoria.buscar_agencia_do_cliente(cpf)
+        if agencia and cliente in agencia.clientes:
+            agencia.clientes.remove(cliente)
+    return redirect(url_for('index'))
+
+
 @app.route('/encerrar_conta/<numero>', methods=['POST'])
 def encerrar_conta(numero):
     conta_alvo = banco_em_memoria.buscar_conta(numero)
@@ -1090,7 +992,7 @@ def encerrar_conta(numero):
         for cli in banco_em_memoria.clientes:
             cli.remover_conta(numero)
     return redirect(url_for('index'))
-    
+
+
 if __name__ == '__main__':
-    print('Iniciando o servidor Flask...')
     app.run(debug=True)
