@@ -107,6 +107,32 @@
             {% endif %}
         </div>
 
+        <!-- Lista de Contas Encerradas -->
+        <div class="card">
+            <h2>Contas Encerradas</h2>
+            {% if contas_encerradas %}
+                <table>
+                    <thead>
+                        <tr><th>Conta</th><th>Tipo</th><th>Agência</th><th>CPF Titular</th><th>Saldo</th><th>Encerrada em</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in contas_encerradas %}
+                            <tr>
+                                <td>{{ item.conta }}</td>
+                                <td>{{ 'Corrente' if item.tipo == 'ContaCorrente' else 'Poupança' }}</td>
+                                <td>{{ item.agencia }}</td>
+                                <td>{{ item.cpf }}</td>
+                                <td>R$ {{ "%.2f"|format(item.saldo) }}</td>
+                                <td>{{ item.encerrada_em }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="empty-msg">Nenhuma conta encerrada ainda.</p>
+            {% endif %}
+        </div>
+
         <p style="font-size: 0.9rem; color: #555;">
             Contas encerradas registradas: {{ contas_encerradas|length }}
         </p>
