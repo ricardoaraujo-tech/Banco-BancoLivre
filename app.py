@@ -684,6 +684,7 @@ def index():
         clientes=lista_clientes,
         agencias=lista_agencias,
         contas_positivas=contas_positivas,
+        contas_encerradas=historico_contas_apagadas,
         dashboard=dashboard,
         termo_busca=termo_busca
     )
