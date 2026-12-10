@@ -7,13 +7,13 @@
       {
         "nome": "Fernanda Almeida Fernandes",
         "cpf": "100.000.016-86",
-        "telefone": "(51) 99505-9666",
+        "telefone": "(51) 99999-9999",
         "email": "fernanda.almeida.fernandes16@email.com",
         "contas": [
           {
             "tipo": "ContaCorrente",
             "numero": "10020-3",
-            "saldo": -37.51,
+            "saldo": -2.51,
             "agencia": "0001",
             "limiteChequeEspecial": 2000.0,
             "tarifaMensal": 29.9,
@@ -48,6 +48,16 @@
                 "tipo": "SAQUE",
                 "valor": 22000.0,
                 "data": "2026-12-02"
+              },
+              {
+                "tipo": "DEPOSITO",
+                "valor": 40.0,
+                "data": "2026-12-09"
+              },
+              {
+                "tipo": "SAQUE",
+                "valor": 5.0,
+                "data": "2026-12-09"
               }
             ]
           },
@@ -134,7 +144,7 @@
           {
             "tipo": "ContaCorrente",
             "numero": "10057-4",
-            "saldo": 4532.57,
+            "saldo": 4542.57,
             "agencia": "0001",
             "limiteChequeEspecial": 500.0,
             "tarifaMensal": 0.0,
@@ -157,6 +167,11 @@
                 "tipo": "PIX_ENVIADO",
                 "valor": 8383.71,
                 "data": "2026-09-24"
+              },
+              {
+                "tipo": "DEPOSITO",
+                "valor": 10.0,
+                "data": "2026-12-09"
               }
             ]
           }

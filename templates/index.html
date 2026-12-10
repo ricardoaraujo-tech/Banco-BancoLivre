@@ -17,7 +17,14 @@
             <a href="{{ url_for('cadastrar_cliente') }}" class="btn-primary" style="text-decoration: none;">+ Cadastrar Novo Cliente</a>
             <a href="{{ url_for('cadastrar_conta') }}" class="btn-primary" style="text-decoration: none;">+ Cadastrar Nova Conta</a>
             <a href="{{ url_for('operacoes') }}" class="btn-primary" style="text-decoration: none; background-color: #059669;">$ Caixa Automático</a>
+            <a href="{{ url_for('relatorios') }}" class="btn-primary" style="text-decoration: none; background-color: #7c3aed;">Relatórios e Gráficos</a>
         </div>
+
+        {% if erro %}
+            <div style="background-color: #fee2e2; color: #b91c1c; padding: 10px; border-radius: 4px; margin-bottom: 15px;">
+                <strong>Atenção:</strong> {{ erro }}
+            </div>
+        {% endif %}
 
         <!-- Dashboard Financeiro -->
         <div class="card">
@@ -63,10 +70,12 @@
                                 <td>{{ cliente.telefone }}</td>
                                 <td>{{ cliente.email }}</td>
                                 <td>
-                                    <a href="{{ url_for('editar_cliente', cpf=cliente.cpf) }}" class="btn-primary" style="text-decoration: none; padding: 5px 10px; font-size: 0.85rem; background-color: #eab308; color: black; margin-right: 5px;">Editar</a>
-                                    <form action="{{ url_for('excluir_cliente', cpf=cliente.cpf) }}" method="POST" style="display:inline;">
-                                        <button type="submit" class="btn-danger" onclick="return confirm('Tem a certeza que deseja excluir este cliente? Todas as contas dele serão encerradas.');">Excluir</button>
-                                    </form>
+                                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                        <a href="{{ url_for('editar_cliente', cpf=cliente.cpf) }}" class="btn-primary" style="text-decoration: none; padding: 5px 10px; font-size: 0.85rem; background-color: #eab308; color: black;">Editar</a>
+                                        <form action="{{ url_for('excluir_cliente', cpf=cliente.cpf) }}" method="POST" style="margin: 0;">
+                                            <button type="submit" class="btn-danger" style="padding: 5px 10px; font-size: 0.85rem;" onclick="return confirm('Tem a certeza que deseja excluir este cliente? Todas as contas dele serão encerradas.');">Excluir</button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -77,16 +86,16 @@
             {% endif %}
         </div>
 
-        <!-- Lista de Contas Positivas -->
+        <!-- Lista de Contas Ativas -->
         <div class="card">
-            <h2>Contas com Saldo Positivo</h2>
-            {% if contas_positivas %}
+            <h2>Contas Ativas</h2>
+            {% if contas_ativas %}
                 <table>
                     <thead>
                         <tr><th>Conta</th><th>Tipo</th><th>Agência</th><th>CPF Titular</th><th>Saldo</th><th>Ações</th></tr>
                     </thead>
                     <tbody>
-                        {% for conta in contas_positivas %}
+                        {% for conta in contas_ativas %}
                             <tr>
                                 <td>{{ conta.numero }}</td>
                                 <td>{{ 'Corrente' if conta.get_tipo() == 'ContaCorrente' else 'Poupança' }}</td>
@@ -103,7 +112,7 @@
                     </tbody>
                 </table>
             {% else %}
-                <p class="empty-msg">Nenhuma conta com saldo positivo.</p>
+                <p class="empty-msg">Nenhuma conta ativa cadastrada.</p>
             {% endif %}
         </div>
 

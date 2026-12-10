@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatórios e Análise - Banco Livre</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Banco Livre</h1>
+        <p class="subtitle">Visualização de Dados e Análise de Tendência (Etapa 6)</p>
+
+        <div class="card">
+            <h2>Filtros de Análise</h2>
+            <form action="{{ url_for('relatorios') }}" method="GET">
+                <div class="form-group">
+                    <label for="cpf">CPF do Cliente (Gráfico de Patrimônio):</label>
+                    <input type="text" id="cpf" name="cpf" value="{{ cpf_selecionado }}" placeholder="Ex: 100.000.076-17">
+                </div>
+
+                <div class="form-group">
+                    <label for="numero_conta">Número da Conta (Evolução e Regressão Linear):</label>
+                    <input type="text" id="numero_conta" name="numero_conta" value="{{ conta_selecionada }}" placeholder="Ex: 10057-4">
+                </div>
+
+                <div class="form-group">
+                    <label for="escopo">Escopo do Gráfico de Barras Mensal:</label>
+                    <select id="escopo" name="escopo" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                        <option value="geral" {% if escopo_barras == 'geral' %}selected{% endif %}>Todas as Contas do Banco</option>
+                        <option value="cliente" {% if escopo_barras == 'cliente' %}selected{% endif %}>Apenas Contas do Cliente Selecionado</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="data_inicio">Data Inicial (opcional):</label>
+                    <input type="date" id="data_inicio" name="data_inicio" value="{{ data_inicio }}">
+                </div>
+
+                <div class="form-group">
+                    <label for="data_fim">Data Final (opcional):</label>
+                    <input type="date" id="data_fim" name="data_fim" value="{{ data_fim }}">
+                </div>
+
+                <button type="submit" class="btn-primary">Atualizar Gráficos</button>
+                <a href="{{ url_for('index') }}" style="margin-left: 10px; text-decoration: none; color: #666;">Voltar ao Início</a>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>1. Distribuição de Patrimônio do Cliente</h2>
+            {% if dados_pizza %}
+                <p><strong>Titular:</strong> {{ dados_pizza.cliente_nome }} ({{ dados_pizza.cliente_cpf }}) — <strong>Patrimônio Total:</strong> R$ {{ "%.2f"|format(dados_pizza.patrimonio_total) }}</p>
+                {% if dados_pizza.valores and dados_pizza.valores|sum > 0 %}
+                    <div id="grafico-pizza" style="width: 100%; height: 380px;"></div>
+                {% else %}
+                    <p class="empty-msg">Este cliente não possui saldo positivo nas contas para exibir no gráfico de pizza.</p>
+                {% endif %}
+            {% elif cpf_selecionado %}
+                <p class="empty-msg">Cliente não encontrado para o CPF informado.</p>
+            {% else %}
+                <p class="empty-msg">Informe um CPF para visualizar o relatório.</p>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2>2. Movimentação Financeira Mensal (Entradas vs. Saídas)</h2>
+            {% if dados_barras.meses %}
+                <div id="grafico-barras" style="width: 100%; height: 400px;"></div>
+                {% if dados_barras.resumo_tipos %}
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Tipo de Operação</th>
+                                <th>Volume Total Acumulado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tipo, total in dados_barras.resumo_tipos.items() %}
+                                <tr>
+                                    <td>{{ tipo }}</td>
+                                    <td>R$ {{ "%.2f"|format(total) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            {% else %}
+                <p class="empty-msg">Nenhuma transação encontrada para o período selecionado.</p>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2>3. Evolução do Saldo e Regressão Linear</h2>
+            {% if dados_linha %}
+                <p><strong>Conta:</strong> {{ dados_linha.numero_conta }} ({{ dados_linha.tipo_conta }}) — <strong>Saldo Atual:</strong> R$ {{ "%.2f"|format(dados_linha.saldo_atual) }}</p>
+                {% if dados_linha.regressao %}
+                    <div style="background-color: #f1f5f9; padding: 12px; border-radius: 4px; margin-bottom: 15px;">
+                        <strong>Análise de Tendência:</strong> {{ dados_linha.regressao.descricao }}<br>
+                        <small>Inclinação (β₁): {{ dados_linha.regressao.inclinacao }} por movimentação | Intercepto (β₀): R$ {{ "%.2f"|format(dados_linha.regressao.intercepto) }}</small>
+                    </div>
+                {% else %}
+                    <p class="empty-msg">São necessárias pelo menos 2 movimentações no período para calcular a regressão linear.</p>
+                {% endif %}
+
+                {% if dados_linha.datas %}
+                    <div id="grafico-linha" style="width: 100%; height: 400px;"></div>
+                {% endif %}
+            {% elif conta_selecionada %}
+                    <p class="empty-msg">Conta não encontrada para o número informado.</p>
+            {% else %}
+                <p class="empty-msg">Informe um número de conta para visualizar o relatório.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        const dadosPizza = {{ dados_pizza | tojson }};
+        const dadosBarras = {{ dados_barras | tojson }};
+        const dadosLinha = {{ dados_linha | tojson }};
+
+        if (dadosPizza && dadosPizza.valores && dadosPizza.valores.reduce((a, b) => a + b, 0) > 0) {
+            Plotly.newPlot('grafico-pizza', [{
+                type: 'pie',
+                labels: dadosPizza.labels,
+                values: dadosPizza.valores,
+                hole: 0.35,
+                marker: { colors: ['#2563eb', '#16a34a', '#f59e0b', '#7c3aed'] }
+            }], {
+                title: `Distribuição de Patrimônio - ${dadosPizza.cliente_nome}`,
+                margin: { t: 50, b: 20, l: 20, r: 20 }
+            }, { responsive: true });
+        }
+
+        if (dadosBarras && dadosBarras.meses && dadosBarras.meses.length > 0) {
+            const tracoEntradas = {
+                x: dadosBarras.meses,
+                y: dadosBarras.entradas,
+                name: 'Entradas (Depósitos / Pix / Rendimento)',
+                type: 'bar',
+                marker: { color: '#16a34a' }
+            };
+            const tracoSaidas = {
+                x: dadosBarras.meses,
+                y: dadosBarras.saidas,
+                name: 'Saídas (Saques / Pagamentos / Pix / Tarifa)',
+                type: 'bar',
+                marker: { color: '#dc2626' }
+            };
+            Plotly.newPlot('grafico-barras', [tracoEntradas, tracoSaidas], {
+                barmode: 'group',
+                title: 'Comparativo Mensal de Entradas e Saídas (R$)',
+                xaxis: { title: 'Mês' },
+                yaxis: { title: 'Valor (R$)' },
+                margin: { t: 50, b: 50, l: 60, r: 20 }
+            }, { responsive: true });
+        }
+
+        if (dadosLinha && dadosLinha.datas && dadosLinha.datas.length > 0) {
+            const tracos = [{
+                x: dadosLinha.datas,
+                y: dadosLinha.saldos,
+                mode: 'lines+markers',
+                name: 'Saldo Acumulado',
+                line: { color: '#7c3aed', width: 3 }
+            }];
+
+            if (dadosLinha.regressao) {
+                tracos.push({
+                    x: dadosLinha.datas,
+                    y: dadosLinha.regressao.linha_tendencia,
+                    mode: 'lines',
+                    name: 'Tendência (Regressão Linear)',
+                    line: { color: '#f97316', width: 2, dash: 'dash' }
+                });
+            }
+
+            Plotly.newPlot('grafico-linha', tracos, {
+                title: `Evolução do Saldo e Tendência - Conta ${dadosLinha.numero_conta}`,
+                xaxis: { title: 'Data da Movimentação' },
+                yaxis: { title: 'Saldo (R$)' },
+                margin: { t: 50, b: 50, l: 60, r: 20 }
+            }, { responsive: true });
+        }
+    </script>
+
+</body>
+</html>

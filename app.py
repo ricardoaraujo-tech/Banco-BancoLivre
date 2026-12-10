@@ -399,7 +399,11 @@ def resumir_transacoes_por_tipo(transacoes: List[Transacao]) -> dict:
 
 
 #Monta o histórico de saldo de uma conta a partir das suas transações.
-def montar_historico_saldo(conta: 'Conta') -> List[dict]:
+def montar_historico_saldo(
+    conta: 'Conta',
+    data_inicio: Optional[date] = None,
+    data_fim: Optional[date] = None,
+) -> List[dict]:
     saldo_historico = 0.0
     historico = []
 
@@ -409,10 +413,16 @@ def montar_historico_saldo(conta: 'Conta') -> List[dict]:
     )
 
     for transacao in transacoes_ordenadas:
-        if transacao.tipo in ('DEPOSITO', 'RENDIMENTO'):
+        if transacao.tipo in ('DEPOSITO', 'RENDIMENTO', 'PIX_RECEBIDO'):
             saldo_historico += transacao.valor
-        elif transacao.tipo in ('SAQUE', 'TARIFA_MENSAL'):
+        elif transacao.tipo in ('SAQUE', 'TARIFA_MENSAL', 'PIX_ENVIADO', "PAGAMENTO"):
             saldo_historico -= transacao.valor
+
+        data_dt = converter_data_transacao(transacao.data)
+        if data_inicio and data_dt < data_inicio:
+            continue
+        if data_fim and data_dt > data_fim:
+            continue
 
         historico.append({
             'data': transacao.data,
@@ -548,7 +558,86 @@ class Dashboard:
     maior_conta: Optional[Conta]
     menor_conta: Optional[Conta]
 
+@dataclass
+class Relatorio:
+    dados_bancarios: DadosBancarios
 
+    def distribuicao_patrimonio_cliente(self, cpf: str) -> Optional[dict]:
+        cliente = self.dados_bancarios.buscar_cliente(cpf)
+        if not cliente:
+            return None
+
+        labels = []
+        valores = []
+        for conta in cliente.get_contas():
+            tipo_legivel = ('Conta Corrente' if isinstance(conta, ContaCorrente) else 'Conta Poupança')
+            labels.append(f'{tipo_legivel} ({conta.numero})')
+            valores.append(round(max(conta.get_saldo(), 0.0), 2))
+
+        return {
+            'cliente_nome': cliente.nome,
+            'cliente_cpf': cliente.cpf,
+            'labels': labels,
+            'valores': valores,
+            'patrimonio_total': round(sum(c.saldo for c in cliente.get_contas()), 2)
+        }
+
+    def movimentacao_mensal(
+        self,
+        contas: Optional[List[Conta]] = None,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None
+    ) -> dict:
+        contas_alvo = contas if contas is not None else self.dados_bancarios.contas
+        transacoes = filtrar_transacoes(contas_alvo, data_inicio = data_inicio, data_fim = data_fim)
+
+        entradas_por_mes = defaultdict(float)
+        saidas_por_mes = defaultdict(float)
+        meses_encontrados = set()
+
+        for transacao in transacoes:
+            mes = str(transacao.data)[:7]
+            if len(mes) != 7:
+                continue
+            meses_encontrados.add(mes)
+            if transacao.tipo in ('DEPOSITO', 'RENDIMENTO', 'PIX_RECEBIDO'):
+                entradas_por_mes[mes] += transacao.valor
+            elif transacao.tipo in ('SAQUE', 'TARIFA_MENSAL', 'PIX_ENVIADO', "PAGAMENTO"):
+                saidas_por_mes[mes] += transacao.valor
+
+        meses = sorted(meses_encontrados)
+        return {
+            'meses': meses,
+            'entradas': [round(entradas_por_mes[m], 2) for m in meses],
+            'saidas': [round(saidas_por_mes[m], 2) for m in meses],
+            'resumo_tipos': resumir_transacoes_por_tipo(transacoes)
+        }
+
+    def evolucao_e_tendencia_conta(
+        self,
+        numero_conta: str,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None
+) -> Optional[dict]:
+
+        conta = self.dados_bancarios.buscar_conta(numero_conta)
+        if not conta:
+            return None
+
+        historico = montar_historico_saldo(conta, data_inicio = data_inicio, data_fim = data_fim)
+        datas = [item['data'] for item in historico]
+        saldos = [item['saldo'] for item in historico]
+        regressao = calcular_regressao_linear(saldos)
+
+        return {
+            'numero_conta': conta.numero,
+            'tipo_conta': conta.get_tipo(),
+            'saldo_atual': round(conta.saldo, 2),
+            'datas': datas,
+            'saldos': saldos,
+            'regressao': regressao
+        }
+    
 # Lê o arquivo JSON e transforma os registros em objetos Python.
 def carregar_dados() -> DadosBancarios:
     if os.path.exists(CAMINHO_ARQUIVO_DADOS):
@@ -625,6 +714,7 @@ def index():
     lista_contas = banco_em_memoria.contas
     termo_busca = request.args.get('busca', '').lower().strip()
     termo_busca_numeros = limpar_cpf(termo_busca)
+    mensagem_erro = request.args.get('erro', '')
 
     if termo_busca:
         lista_clientes = [
@@ -643,11 +733,6 @@ def index():
         ]
     else:
         contas_filtradas = lista_contas
-
-    contas_positivas = [
-        conta for conta in contas_filtradas
-        if conta.saldo > 0
-    ]
 
     quantidade_clientes = len(banco_em_memoria.clientes)
     quantidade_contas = len(banco_em_memoria.contas)
@@ -683,10 +768,11 @@ def index():
         'index.html',
         clientes=lista_clientes,
         agencias=lista_agencias,
-        contas_positivas=contas_positivas,
+        contas_ativas=contas_filtradas,
         contas_encerradas=historico_contas_apagadas,
         dashboard=dashboard,
-        termo_busca=termo_busca
+        termo_busca=termo_busca,
+        erro=mensagem_erro
     )
 
 
@@ -977,6 +1063,10 @@ def editar_cliente(cpf):
 def excluir_cliente(cpf):
     cliente = banco_em_memoria.buscar_cliente(cpf)
     if cliente:
+        if any(conta.saldo > 0 for conta in cliente.get_contas()):
+            return redirect(url_for('index', erro=f'Não é possível excluir o cliente {cliente.nome} pois ele tem conta(s) ativa(s) com saldo positivo.'))
+        if any(conta.saldo < 0 for conta in cliente.get_contas()):
+            return redirect(url_for('index', erro=f'Não é possível excluir o cliente {cliente.nome} pois há saldo devedor.'))
         for conta in list(cliente.get_contas()):
             gravar_conta_apagada(conta)
         agencia = banco_em_memoria.buscar_agencia_do_cliente(cpf)
@@ -989,11 +1079,59 @@ def excluir_cliente(cpf):
 def encerrar_conta(numero):
     conta_alvo = banco_em_memoria.buscar_conta(numero)
     if conta_alvo:
+        if conta_alvo.saldo > 0:
+            return redirect(url_for('index', erro=f'Não é possível encerrar a conta {numero} pois ela possui saldo positivo. Realize o saque antes de prosseguir.'))
+        if conta_alvo.saldo < 0:
+            return redirect(url_for('index', erro=f'Não é possível encerrar a conta {numero} pois ela possui saldo negativo. Regularize o débito antes de prosseguir.'))
         gravar_conta_apagada(conta_alvo)
         for cli in banco_em_memoria.clientes:
             cli.remover_conta(numero)
     return redirect(url_for('index'))
 
+@app.route('/relatorios')
+def relatorios():
+    relatorio = Relatorio(banco_em_memoria)
+
+    cpf_selecionado = request.args.get('cpf', '').strip()
+    cliente_obj = banco_em_memoria.buscar_cliente(cpf_selecionado) if cpf_selecionado else None
+    conta_selecionada = request.args.get('numero_conta', '').strip()
+    escopo_barras = request.args.get('escopo', 'geral')
+
+    data_inicio_str = request.args.get('data_inicio', '').strip()
+    data_fim_str = request.args.get('data_fim', '').strip()
+    data_inicio = converter_data_transacao(data_inicio_str) if data_inicio_str else None
+    data_fim = converter_data_transacao(data_fim_str) if data_fim_str else None
+
+    dados_pizza = relatorio.distribuicao_patrimonio_cliente(cpf_selecionado)
+    contas_barras = (
+        cliente_obj.get_contas() 
+        if escopo_barras == 'cliente' and cliente_obj 
+        else banco_em_memoria.contas
+    )
+
+    dados_barras = relatorio.movimentacao_mensal(
+        contas = contas_barras,
+        data_inicio = data_inicio,
+        data_fim = data_fim
+    )
+
+    dados_linha = relatorio.evolucao_e_tendencia_conta(
+        conta_selecionada,
+        data_inicio = data_inicio,
+        data_fim = data_fim
+    )
+
+    return render_template(
+        'relatorios.html',
+        cpf_selecionado = cpf_selecionado,
+        conta_selecionada = conta_selecionada,
+        escopo_barras = escopo_barras,
+        data_inicio = data_inicio_str,
+        data_fim = data_fim_str,
+        dados_pizza = dados_pizza,
+        dados_barras = dados_barras,
+        dados_linha = dados_linha
+    )
 
 if __name__ == '__main__':
     app.run(debug=True)

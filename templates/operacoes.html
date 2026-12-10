@@ -15,15 +15,15 @@
         <div class="card">
             <h2>Efetuar Operação</h2>
             
-            {% if erro %}
+            {% if mensagem_erro %}
                 <div style="background-color: #fee2e2; color: #b91c1c; padding: 10px; border-radius: 4px; margin-bottom: 15px;">
-                    <strong>Atenção:</strong> {{ erro }}
+                    <strong>Atenção:</strong> {{ mensagem_erro }}
                 </div>
             {% endif %}
             
-            {% if sucesso %}
+            {% if mensagem_sucesso %}
                 <div style="background-color: #dcfce3; color: #15803d; padding: 10px; border-radius: 4px; margin-bottom: 15px;">
-                    <strong>Sucesso:</strong> {{ sucesso }}
+                    <strong>Sucesso:</strong> {{ mensagem_sucesso }}
                 </div>
             {% endif %}
 
@@ -82,10 +82,10 @@
             </form>
         </div>
 
-        {% if extrato is not none %}
+        {% if extrato_conta is not none %}
             <div class="card">
                 <h2>Extrato de Transações</h2>
-                {% if extrato %}
+                {% if extrato_conta %}
                     <table>
                         <thead>
                             <tr>
@@ -95,7 +95,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            {% for transacao in extrato %}
+                            {% for transacao in extrato_conta %}
                                 <tr>
                                     <td>{{ transacao.data }}</td>
                                     <td>{{ transacao.tipo }}</td>
